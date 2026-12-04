@@ -49,10 +49,10 @@ The full per-question table is in `evals/results/SUMMARY.md`.
 The same 21 questions were run against two architectures, selectable with `BIZQ_ARCHITECTURE` (`single` is the default, `multi` is the pipeline).
 
 ```mermaid
-flowchart LR
-  Q["Question"] --> R["retrieval_agent: looks up definitions"]
-  R -->|"state: definitions"| S["sql_query_agent: writes and runs SQL"]
-  S -->|"state: query_result"| P["report_agent: writes the answer from the rows only"]
+flowchart TD
+  Q["Question"] --> R["retrieval_agent<br/>looks up definitions"]
+  R -->|definitions| S["sql_query_agent<br/>writes and runs SQL"]
+  S -->|query_result| P["report_agent<br/>writes the answer from the rows only"]
   P --> A["Answer"]
 ```
 
