@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import os
 import re
 import sys
 import time
@@ -185,7 +186,8 @@ async def main(selected_ids: list[str] | None):
         print(f"Errors (not scored): {len(errors)} -> {[r['id'] for r in errors]}")
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = RESULTS_DIR / f"run_{datetime.now():%Y%m%d_%H%M%S}.json"
+    mode = "no_dictionary" if os.getenv("BIZQ_USE_DICTIONARY", "true").lower() == "false" else "with_dictionary"
+    out_path = RESULTS_DIR / f"run_{mode}_{datetime.now():%Y%m%d_%H%M%S}.json"
     out_path.write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
     print(f"\nSaved details to {out_path.relative_to(ROOT)}")
 
