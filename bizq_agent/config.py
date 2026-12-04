@@ -1,7 +1,7 @@
 import os
 
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "")
-MODEL = os.getenv("BIZQ_MODEL", "gemini-2.0-flash")
+MODEL = os.getenv("BIZQ_MODEL", "gemini-3.8-flash")
 
 # Safety limits for every query
 MAX_BYTES_BILLED = 1_000_000_000   # 1 GB cap per query
