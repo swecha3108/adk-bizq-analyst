@@ -8,6 +8,11 @@ STOPWORDS = {
     "much", "are", "is", "of", "in", "by", "per", "total", "show", "give",
 }
 
+DATE_WORDS = {
+    "month", "months", "quarter", "quarters", "year", "years", "week",
+    "weeks", "day", "days", "yesterday", "today", "last", "date", "period",
+}
+
 
 def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]+", text.lower())
@@ -62,9 +67,17 @@ def lookup_definitions(query: str) -> dict:
                            "assumptions clearly in the answer."}
 
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    top = scored[:3]
+    top = [s for _, s in scored[:3]]
+
+    # Questions about dates always need the time rules
+    raw_words = set(re.findall(r"[a-z]+", query.lower()))
+    if raw_words & DATE_WORDS:
+        time_rules = next((s for s in sections if s["title"] == "Time rules"), None)
+        if time_rules and time_rules not in top:
+            top.append(time_rules)
+
     return {
         "status": "success",
         "matches": [{"title": s["title"], "definition": s["text"]}
-                    for _, s in top],
+                    for s in top],
     }
