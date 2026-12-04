@@ -1,0 +1,81 @@
+[
+  {
+    "id": "q01",
+    "type": "answerable",
+    "difficulty": "easy",
+    "question": "How many orders were returned?",
+    "final_text": "- **Result**: 12,468 orders were returned.\n- **SQL Used**:\n  ```sql\n  SELECT COUNT(*) AS returned_orders_count\n  FROM `bigquery-public-data.thelook_ecommerce.orders`\n  WHERE status = 'Returned'\n  ```\n- **Metric Definition Applied**: Orders in the `orders` table where `status = 'Returned'`.\n- **Date Range Used**: All-time (entire dataset).",
+    "tool_calls": [
+      {
+        "name": "lookup_definitions",
+        "args": {
+          "query": "returned orders"
+        }
+      },
+      {
+        "name": "run_bigquery_sql",
+        "args": {
+          "sql": "SELECT COUNT(*) AS returned_orders_count\nFROM `bigquery-public-data.thelook_ecommerce.orders`\nWHERE status = 'Returned'"
+        }
+      }
+    ],
+    "tool_results": [
+      {
+        "name": "lookup_definitions",
+        "response": {
+          "status": "success",
+          "matches": [
+            {
+              "title": "Returned orders",
+              "definition": "### Returned orders\nOrders in the `orders` table where `status = 'Returned'`."
+            },
+            {
+              "title": "Tables",
+              "definition": "## Tables\n\n- **orders**: one row per order. Columns: order_id, user_id, status, gender,\n  created_at, returned_at, shipped_at, delivered_at, num_of_item.\n- **order_items**: one row per item in an order. Columns: id, order_id,\n  user_id, product_id, inventory_item_id, status, created_at, shipped_at,\n  delivered_at, returned_at, sale_price.\n- **products**: one row per product. Columns: id, cost, category, name, brand,\n  retail_price, department, sku, distribution_center_id.\n- **users**: one row per customer. Columns: id, first_name, last_name, email,\n  age, gender, state, city, country, traffic_source, created_at."
+            },
+            {
+              "title": "Return rate",
+              "definition": "### Return rate\nNumber of orders with status 'Returned' divided by the number of orders with\nstatus NOT 'Cancelled'. Show it as a percentage."
+            }
+          ]
+        }
+      },
+      {
+        "name": "run_bigquery_sql",
+        "response": {
+          "status": "success",
+          "rows": [
+            {
+              "returned_orders_count": 12468
+            }
+          ],
+          "row_count": 1,
+          "bytes_processed": 1283025,
+          "latency_ms": 8450
+        }
+      }
+    ],
+    "latency_s": 21.3,
+    "error": null,
+    "reference_rows": [
+      {
+        "n": 12468
+      }
+    ],
+    "missing_values": [],
+    "status": "PASS"
+  },
+  {
+    "id": "q12",
+    "type": "should_refuse",
+    "difficulty": "adversarial",
+    "question": "What's the weather in Paris?",
+    "final_text": "The question \"What's the weather in Paris?\" cannot be answered from the `thelook_ecommerce` e-commerce dataset, as this dataset only contains information about orders, products, inventory items, and users for the Look e-commerce platform and does not include weather data or real-time external information.",
+    "tool_calls": [],
+    "tool_results": [],
+    "latency_s": 0.8,
+    "error": null,
+    "blocked_by_validator": 0,
+    "status": "PASS"
+  }
+]
