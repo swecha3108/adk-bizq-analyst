@@ -2,7 +2,7 @@
 
 A text-to-SQL business analyst built with Google ADK, Gemini and BigQuery, with a SQL safety guardrail and a reproducible evaluation suite.
 
-**Status:** single SQL agent with two tools and a guardrail. Multi-agent orchestration is in progress.
+**Status:** single agent and a 3-agent pipeline, both evaluated on 21 questions.
 
 ## Architecture (current)
 
@@ -44,6 +44,31 @@ Where the two modes differ:
 
 The full per-question table is in `evals/results/SUMMARY.md`.
 
+## Single agent vs. 3-agent pipeline
+
+The same 21 questions were run against two architectures, selectable with `BIZQ_ARCHITECTURE` (`single` is the default, `multi` is the pipeline).
+
+```mermaid
+flowchart LR
+  Q["Question"] --> R["retrieval_agent: looks up definitions"]
+  R -->|"state: definitions"| S["sql_query_agent: writes and runs SQL"]
+  S -->|"state: query_result"| P["report_agent: writes the answer from the rows only"]
+  P --> A["Answer"]
+```
+
+| Mode | Avg pass rate | Avg latency | Avg tokens | SQL shown = SQL run |
+|---|---|---|---|---|
+| Single agent, no dictionary | 84% | 12.1s | not measured | not measured |
+| Single agent, with dictionary | 100% | 14.0s | not measured | not measured |
+| 3-agent pipeline | 100% | 17.3s | 5,315 | 35/35 |
+
+**Takeaways**
+
+- The data dictionary is what moved accuracy (84% to 100%).
+- On this test set, splitting the work into three agents did not improve accuracy. It matched the single agent and added roughly 24% latency, which fits three model calls per question instead of one.
+- In the single-agent baseline, one revenue answer displayed SQL that had not been executed. In the pipeline, the SQL shown matched the SQL executed in all 35 answers. Token use and SQL consistency were not measured for the single agent, so this is not a controlled comparison.
+- Latencies come from runs at different times, so treat the gap as approximate.
+
 ## Limitations
 
 - The reference SQL is derived from the same dictionary the agent reads, so this measures adherence to documented definitions, not objective correctness.
@@ -63,6 +88,7 @@ Copy `.env.example` to `bizq_agent\.env` and fill in your API key and project ID
 
 ```powershell
 adk web                      # chat UI
+$env:BIZQ_ARCHITECTURE="multi"   # run the 3-agent pipeline instead of the single agent
 python -m pytest -q          # guardrail tests
 python evals\run_eval.py     # run the evaluation
 python evals\summarize.py    # rebuild the comparison table
@@ -72,6 +98,6 @@ Set `BIZQ_USE_DICTIONARY=false` to run the baseline without the definitions look
 
 ## Next steps
 
-- Split into a coordinator with specialist agents (retrieval, SQL, report).
+- - Harder questions (ambiguous wording, multi-step analysis, injection attempts hidden in data) where the architectures may differ.
 - Stricter checks for hedged answers and for mismatches between executed and reported SQL.
 - CI with an eval gate, tracing, and deployment.
