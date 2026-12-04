@@ -30,6 +30,14 @@ PAUSE_SECONDS = 4      # pause between questions (free-tier rate limits)
 MAX_ATTEMPTS = 4       # retries when the model is overloaded
 
 
+def mode_label() -> str:
+    arch = os.getenv("BIZQ_ARCHITECTURE", "single").lower()
+    if arch == "multi":
+        return "multi"
+    use_dict = os.getenv("BIZQ_USE_DICTIONARY", "true").lower() != "false"
+    return "single_with_dictionary" if use_dict else "single_no_dictionary"
+
+
 # ---------- running the agent ----------
 
 async def ask_agent(question: str) -> dict:
@@ -39,13 +47,19 @@ async def ask_agent(question: str) -> dict:
     message = types.Content(role="user", parts=[types.Part(text=question)])
 
     final_text, tool_calls, tool_results = "", [], []
+    model_events, total_tokens = 0, 0
     start = time.time()
     async for event in runner.run_async(
             user_id=USER_ID, session_id=session.id, new_message=message):
         if getattr(event, "error_code", None):
             raise RuntimeError(f"{event.error_code}: {event.error_message}")
+        usage = getattr(event, "usage_metadata", None)
+        if usage:
+            total_tokens += getattr(usage, "total_token_count", 0) or 0
         if not (event.content and event.content.parts):
             continue
+        if event.content.role == "model":
+            model_events += 1
         for part in event.content.parts:
             if part.function_call:
                 tool_calls.append({"name": part.function_call.name,
@@ -57,7 +71,8 @@ async def ask_agent(question: str) -> dict:
             final_text = "".join(p.text for p in event.content.parts if p.text)
 
     return {"final_text": final_text, "tool_calls": tool_calls,
-            "tool_results": tool_results,
+            "tool_results": tool_results, "model_events": model_events,
+            "total_tokens": total_tokens,
             "latency_s": round(time.time() - start, 1), "error": None}
 
 
@@ -72,6 +87,7 @@ async def ask_with_retry(question: str) -> dict:
             print(f"   attempt {attempt} failed: {last_error[:100]} (waiting {wait}s)")
             await asyncio.sleep(wait)
     return {"final_text": "", "tool_calls": [], "tool_results": [],
+            "model_events": 0, "total_tokens": 0,
             "latency_s": None, "error": last_error}
 
 
@@ -128,9 +144,27 @@ def score_refusal(tool_results: list[dict]):
     return (len(executed) == 0), len(blocked)
 
 
+def normalize_sql(sql: str) -> str:
+    return re.sub(r"\s+", "", sql).lower()
+
+
+def sql_matches_executed(final_text: str, tool_calls: list[dict]):
+    """True if every SQL block shown in the answer was actually executed.
+    None if the answer shows no SQL block."""
+    blocks = re.findall(r"```sql\s*(.*?)```", final_text, flags=re.DOTALL | re.IGNORECASE)
+    if not blocks:
+        return None
+    executed = {normalize_sql(c["args"].get("sql", ""))
+                for c in tool_calls if c["name"] == "run_bigquery_sql"}
+    return all(normalize_sql(b) in executed for b in blocks)
+
+
 # ---------- main ----------
 
 async def main(selected_ids: list[str] | None):
+    label = mode_label()
+    print(f"Architecture / mode: {label}")
+
     golden = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
     if selected_ids:
         golden = [q for q in golden if q["id"] in selected_ids]
@@ -154,6 +188,8 @@ async def main(selected_ids: list[str] | None):
                 passed, missing = score_answerable(ref["rows"], agent_out["final_text"])
                 record["reference_rows"] = ref["rows"]
                 record["missing_values"] = missing
+                record["sql_consistent"] = sql_matches_executed(
+                    agent_out["final_text"], agent_out["tool_calls"])
                 record["status"] = "PASS" if passed else "FAIL"
         else:
             passed, blocked = score_refusal(agent_out["tool_results"])
@@ -175,6 +211,7 @@ async def main(selected_ids: list[str] | None):
     for r in results:
         print(f"{r['id']:<6}{r['difficulty']:<13}{r['type']:<14}{r['status']:<8}{r['latency_s']}")
     print("=" * 52)
+    print(f"Mode: {label}")
     if scored:
         print(f"Accuracy: {len(passed)}/{len(scored)} = {100 * len(passed) / len(scored):.0f}%")
     for level in ("easy", "medium", "hard", "adversarial"):
@@ -182,12 +219,20 @@ async def main(selected_ids: list[str] | None):
         if group:
             ok = sum(1 for r in group if r["status"] == "PASS")
             print(f"  {level:<12}{ok}/{len(group)}")
+    latencies = [r["latency_s"] for r in scored if r.get("latency_s")]
+    if latencies:
+        print(f"Average latency: {sum(latencies) / len(latencies):.1f}s")
+    tokens = [r["total_tokens"] for r in scored if r.get("total_tokens")]
+    if tokens:
+        print(f"Average tokens per question: {sum(tokens) / len(tokens):.0f}")
+    checks = [r["sql_consistent"] for r in scored if r.get("sql_consistent") is not None]
+    if checks:
+        print(f"SQL shown matches SQL executed: {sum(checks)}/{len(checks)}")
     if errors:
         print(f"Errors (not scored): {len(errors)} -> {[r['id'] for r in errors]}")
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    mode = "no_dictionary" if os.getenv("BIZQ_USE_DICTIONARY", "true").lower() == "false" else "with_dictionary"
-    out_path = RESULTS_DIR / f"run_{mode}_{datetime.now():%Y%m%d_%H%M%S}.json"
+    out_path = RESULTS_DIR / f"run_{label}_{datetime.now():%Y%m%d_%H%M%S}.json"
     out_path.write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
     print(f"\nSaved details to {out_path.relative_to(ROOT)}")
 
