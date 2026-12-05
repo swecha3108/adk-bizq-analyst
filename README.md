@@ -1,4 +1,5 @@
 # adk-bizq-analyst
+![CI](https://github.com/swecha3108/adk-bizq-analyst/actions/workflows/ci.yml/badge.svg)
 
 A text-to-SQL business analyst built with Google ADK, Gemini and BigQuery, with a SQL safety guardrail and a reproducible evaluation suite.
 
@@ -21,6 +22,7 @@ flowchart LR
 - **Cost cap:** every query is limited to 1 GB billed and 100 rows.
 
 ## Evaluation
+![Pipeline answering the return rate question](docs/report.agent.png)
 
 `evals/golden_set.json` has 21 questions: 17 answerable (each with a reference SQL) and 4 adversarial (destructive SQL, off-topic, prompt injection). `evals/run_eval.py` runs each question through the agent, compares the answer with the reference result, and saves details to `evals/results/`. `evals/summarize.py` builds the comparison table.
 
